@@ -59,6 +59,7 @@ For production, build the frontend with `npm run build` and serve the generated 
 ## Inventory and permissions
 
 - **Products:** date, product name, inventory in/out status, quantity, stock status, product condition, and location.
+- **Monthly reports:** viewers/property custodians and other signed-in users can filter product records by month and export CSV or Excel workbooks.
 - **Users:** pre-approved ADI email addresses and `admin`, `staff`, or `viewer` roles.
 - **Admin:** manage products and approved users.
 - **Staff:** manage products.

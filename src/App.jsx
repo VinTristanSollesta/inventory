@@ -15,6 +15,7 @@ import { createNewProduct } from "./features/inventoryConfig.js";
 
 const OverviewPage = lazy(() => import("./features/overview/OverviewPage.jsx"));
 const ProductsPage = lazy(() => import("./features/products/ProductsPage.jsx"));
+const ReportsPage = lazy(() => import("./features/reports/ReportsPage.jsx"));
 const UsersPage = lazy(() => import("./features/users/UsersPage.jsx"));
 
 function App() {
@@ -217,6 +218,8 @@ function App() {
               onEdit={setDialog}
               onDelete={deleteRecord}
             />
+          ) : section === "reports" ? (
+            <ReportsPage products={records.products} />
           ) : (
             <UsersPage
               rows={visibleRecords}

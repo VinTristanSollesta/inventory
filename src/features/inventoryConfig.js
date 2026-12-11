@@ -1,10 +1,12 @@
 import AppsIcon from "@mui/icons-material/Apps";
+import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 
 export const sections = {
   overview: { label: "Overview", icon: AppsIcon },
   products: { label: "Products", icon: Inventory2OutlinedIcon },
+  reports: { label: "Monthly Reports", icon: AssessmentOutlinedIcon },
   users: { label: "Users", icon: GroupOutlinedIcon },
 };
 
