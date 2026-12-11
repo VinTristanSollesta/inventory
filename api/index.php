@@ -53,16 +53,23 @@ try {
             'https://accounts.google.com',
         ], true);
         $emailVerified = in_array($claims['email_verified'] ?? false, [true, 'true', 1, '1'], true);
+        if (($claims['aud'] ?? '') !== $clientId) {
+            respond([
+                'error' => 'Google client configuration mismatch. The frontend and PHP API must use the same OAuth client ID.',
+            ], 503);
+        }
         if (
-            ($claims['aud'] ?? '') !== $clientId
-            || !$issuerValid
+            !$issuerValid
             || !$expiresAt
             || $expiresAt <= time()
-            || !$emailVerified
-            || ($claims['hd'] ?? '') !== 'adi.edu.ph'
-            || !str_ends_with($email, '@adi.edu.ph')
         ) {
-            respond(['error' => 'Use a verified @adi.edu.ph Google account to sign in.'], 403);
+            respond(['error' => 'Google sign-in could not be verified. Please try again.'], 401);
+        }
+        if (!$emailVerified) {
+            respond(['error' => 'Your Google account must have a verified email address.'], 403);
+        }
+        if (($claims['hd'] ?? '') !== 'adi.edu.ph' || !str_ends_with($email, '@adi.edu.ph')) {
+            respond(['error' => 'Sign in with a Google Workspace account managed by adi.edu.ph.'], 403);
         }
 
         $db = database();
