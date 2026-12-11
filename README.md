@@ -5,25 +5,39 @@ Inventory management app built with React, Vite, Material UI, PHP, and MySQL/Mar
 ## Requirements
 
 - Node.js and npm
-- XAMPP with Apache, PHP 8+, MySQL, and PHP's `curl` and `pdo_mysql` extensions enabled
+- PHP 8+ with the `curl` and `pdo_mysql` extensions enabled
+- Apache/MySQL locally (XAMPP) or cPanel hosting with PHP and MySQL/MariaDB
 - A Google OAuth 2.0 Web application client ID
 
 ## Database setup
 
-1. Start Apache and MySQL in the XAMPP Control Panel.
-2. Open phpMyAdmin and import [`api/schema.sql`](./api/schema.sql). This creates the `adieduph_adi_inventory` database and its users and products tables.
-3. If upgrading an installation that already has `equipments` and `materials` tables, import [`api/migrate_products.sql`](./api/migrate_products.sql) once after importing the updated schema. It copies those records into `products` and keeps the original tables as a backup.
-4. Configure the PHP API's database environment variables in Apache's configuration (do not put server secrets in the Vite `.env` file):
+1. Create a database and database user. In cPanel, use **MySQL Database Wizard**; cPanel prefixes the database and username, so use the full names it displays. Grant the user privileges on the database.
+2. Select that database in phpMyAdmin, then import [`api/schema.sql`](./api/schema.sql). The schema creates tables in the selected database and does not create or select a database itself.
+3. If upgrading an installation that already has `equipments` and `materials` tables, select the same database and import [`api/migrate_products.sql`](./api/migrate_products.sql) once after importing the updated schema. It copies those records into `products` and keeps the original tables as a backup.
+4. Configure the PHP API's database and Google client ID settings. For local XAMPP, you can set server environment variables in Apache:
 
    ```apache
    SetEnv DB_HOST "127.0.0.1"
    SetEnv DB_NAME "adieduph_adi_inventory"
    SetEnv DB_USER "root"
-   SetEnv DB_PASSWORD ""
+   SetEnv DB_PASSWORD "your-local-password"
    SetEnv GOOGLE_CLIENT_ID "your-google-oauth-client-id.apps.googleusercontent.com"
    ```
 
-   For a production deployment, use a dedicated database account with only the permissions this application needs and set a strong password.
+   For cPanel, either configure these values as server environment variables if your host supports that, or create `api/config.local.php` after uploading the app:
+
+   ```php
+   <?php
+   return [
+       'DB_HOST' => 'localhost',
+       'DB_NAME' => 'cpaneluser_adieduph_adi_inventory',
+       'DB_USER' => 'cpaneluser_inventoryuser',
+       'DB_PASSWORD' => 'replace-with-a-strong-password',
+       'GOOGLE_CLIENT_ID' => 'your-google-oauth-client-id.apps.googleusercontent.com',
+   ];
+   ```
+
+   Replace the example cPanel-prefixed names with the exact database and user names from cPanel. The API reads this file server-side; direct web access is denied by `api/.htaccess`, and Git ignores it. Never add database credentials to `VITE_` variables or upload the frontend `.env` file. The reference variable names are also listed in [`.env.example`](./.env.example).
 
 5. Bootstrap the first administrator in phpMyAdmin's SQL tab. Replace the sample address with the administrator's real ADI Google account:
 
@@ -37,8 +51,8 @@ Inventory management app built with React, Vite, Material UI, PHP, and MySQL/Mar
 ## Google OAuth setup
 
 1. In Google Cloud Console, configure the OAuth consent screen for your organization and create an OAuth client ID of type **Web application**.
-2. Add the JavaScript origins where this app will run, such as `http://localhost:5173` for Vite and `http://localhost` for XAMPP.
-3. Set the same client ID in the Vite environment and the Apache environment. The backend verifies the ID token with Google, checks the audience, issuer, expiration, verified email and `hd=adi.edu.ph`, and only then looks up the approved account.
+2. Add the JavaScript origins where this app will run, such as `http://localhost:5173` for Vite and `https://inventory.example.com` for production. An origin is only scheme, host, and optional port; it has no path.
+3. Set the same client ID in the Vite build environment and the PHP server configuration. The backend verifies the ID token with Google, checks the audience, issuer, expiration, verified email and `hd=adi.edu.ph`, and only then looks up the approved account.
 4. Google Workspace must include `adi.edu.ph` as the account's hosted domain. Accounts must be added by an administrator before first sign-in.
 
 ## Run locally
@@ -54,7 +68,29 @@ npm run dev
 
 Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The Vite development proxy forwards `/api` requests to the XAMPP API at `http://localhost/inventory/api`. Keep the XAMPP Apache and MySQL services running while using the app.
 
-For production, build the frontend with `npm run build` and serve the generated `dist` assets from the same origin as the PHP API. Configure `VITE_API_BASE_URL` at build time if the API is not at `api/index.php` relative to the app's base URL. Use HTTPS in production so the session cookie is secure.
+## Deploy to cPanel
+
+1. Use cPanel's **MySQL Database Wizard** to create the database and a dedicated database user. Use the full cPanel-prefixed names in `api/config.local.php`; grant only this database's required privileges.
+2. Build the frontend locally for its final public URL. For an app installed at the domain root:
+
+   ```powershell
+   npm ci
+   npm run build
+   ```
+
+   For an app installed in a subfolder such as `https://example.com/inventory/`, build with that base path:
+
+   ```powershell
+   npm ci
+   npm run build -- --base=/inventory/
+   ```
+
+   Set `VITE_GOOGLE_CLIENT_ID` in the local build environment before building. If needed, set `VITE_API_BASE_URL` to the final API path (for example `/inventory/api/index.php` for the subfolder deployment).
+3. In cPanel File Manager, upload the **contents** of `dist` to the chosen document root. Upload the project's `api` directory beside `index.html`, then create `api/config.local.php` with the server credentials shown above. Do not upload `.env`, `node_modules`, or your local source tree.
+4. In phpMyAdmin, select the cPanel-prefixed database and import `api/schema.sql`; then add the first admin user. Ensure cPanel is using PHP 8+ and the `curl` and `pdo_mysql` extensions are enabled.
+5. Enable HTTPS for the domain. In Google Cloud Console, add the final site origin (for example `https://example.com`) to the OAuth client's **Authorized JavaScript origins**.
+
+The PHP API and frontend should share the same origin so the session cookie works. Keep the production `api/config.local.php` private; it is excluded from Git and blocked from direct HTTP access.
 
 ## Inventory and permissions
 

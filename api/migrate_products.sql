@@ -1,6 +1,5 @@
-USE adieduph_adi_inventory;
-
 -- Run once after importing schema.sql to migrate existing inventory records.
+-- Select the application database before importing this file.
 -- Source tables are intentionally kept in place as a backup.
 INSERT INTO products (
   `date`,

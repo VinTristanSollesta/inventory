@@ -1,9 +1,3 @@
-CREATE DATABASE IF NOT EXISTS adieduph_adi_inventory
-  CHARACTER SET utf8mb4
-  COLLATE utf8mb4_unicode_ci;
-
-USE adieduph_adi_inventory;
-
 CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   google_sub VARCHAR(255) NULL,
@@ -16,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_google_sub (google_sub),
   UNIQUE KEY uq_users_email (email)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS products (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -33,4 +27,4 @@ CREATE TABLE IF NOT EXISTS products (
   KEY idx_products_date (date),
   KEY idx_products_stock_status (stock_status),
   KEY idx_products_inventory_status (inventory_status)
-) ENGINE=InnoDB;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

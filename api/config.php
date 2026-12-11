@@ -17,10 +17,10 @@ function database(): PDO
         return $connection;
     }
 
-    $host = getenv('DB_HOST') ?: '127.0.0.1';
-    $name = getenv('DB_NAME') ?: 'adieduph_adi_inventory';
-    $user = getenv('DB_USER') ?: 'root';
-    $password = getenv('DB_PASSWORD') ?: '';
+    $host = server_env('DB_HOST', '127.0.0.1');
+    $name = server_env('DB_NAME', 'adieduph_adi_inventory');
+    $user = server_env('DB_USER', 'root');
+    $password = server_env('DB_PASSWORD');
     $connection = new PDO(
         "mysql:host={$host};dbname={$name};charset=utf8mb4",
         $user,
@@ -32,6 +32,39 @@ function database(): PDO
         ],
     );
     return $connection;
+}
+
+function server_env(string $name, string $default = ''): string
+{
+    $value = getenv($name);
+    if ($value === false || $value === '') {
+        $value = $_SERVER[$name] ?? '';
+    }
+    if ($value === false || $value === '') {
+        $value = local_server_config()[$name] ?? '';
+    }
+    return is_scalar($value) && (string) $value !== '' ? (string) $value : $default;
+}
+
+function local_server_config(): array
+{
+    static $config;
+    if (is_array($config)) {
+        return $config;
+    }
+
+    $path = __DIR__ . '/config.local.php';
+    if (!is_file($path)) {
+        $config = [];
+        return $config;
+    }
+
+    $loadedConfig = require $path;
+    if (!is_array($loadedConfig)) {
+        throw new RuntimeException('api/config.local.php must return an array.');
+    }
+    $config = $loadedConfig;
+    return $config;
 }
 
 function start_session(): void

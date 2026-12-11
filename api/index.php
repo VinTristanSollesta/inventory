@@ -17,7 +17,7 @@ try {
     }
 
     if ($resource === 'auth/google' && $method === 'POST') {
-        $clientId = getenv('GOOGLE_CLIENT_ID');
+        $clientId = server_env('GOOGLE_CLIENT_ID');
         if (!$clientId) {
             respond(['error' => 'Google sign-in is not configured on the server.'], 503);
         }

@@ -1,5 +1,5 @@
 Options -Indexes
 
-<Files "config.php">
+<FilesMatch "^(config\.php|config\.local\.php)$">
   Require all denied
-</Files>
+</FilesMatch>
