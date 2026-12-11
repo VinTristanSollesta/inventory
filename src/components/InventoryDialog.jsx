@@ -21,6 +21,7 @@ export default function InventoryDialog({
   onSave,
   busy,
   categories = [],
+  units = [],
 }) {
   const fields = resourceFields[section] || [];
   const recordType =
@@ -28,6 +29,8 @@ export default function InventoryDialog({
       ? "product"
       : section === "categories"
         ? "category"
+        : section === "units"
+          ? "unit of measure"
         : "user";
   const [values, setValues] = useState(initialValue || {});
   const [error, setError] = useState("");
@@ -54,16 +57,22 @@ export default function InventoryDialog({
           <Stack spacing={2} mt={1}>
             {error && <Alert severity="error">{error}</Alert>}
             {fields.map((field) => {
-              const isCategory = field.type === "category";
-              const options = isCategory
-                ? categories.map((category) => ({
-                    value: category.id,
-                    label: category.name,
+              const referenceList =
+                field.type === "category"
+                  ? categories
+                  : field.type === "unit"
+                    ? units
+                    : null;
+              const options = referenceList
+                ? referenceList.map((item) => ({
+                    value: item.id,
+                    label: item.name,
                   }))
                 : (field.options || []).map((option) => ({
                     value: option,
                     label: option,
                   }));
+              const isReference = referenceList !== null;
               return (
                 <TextField
                   key={field.name}
@@ -76,7 +85,7 @@ export default function InventoryDialog({
                         ? "date"
                         : "text"
                   }
-                  select={field.type === "select" || isCategory}
+                  select={field.type === "select" || isReference}
                   value={values[field.name] ?? ""}
                   onChange={(event) =>
                     setValues((current) => ({
@@ -86,17 +95,17 @@ export default function InventoryDialog({
                   }
                   inputProps={field.type === "number" ? { min: 0 } : undefined}
                   helperText={
-                    isCategory && !categories.length
-                      ? "An administrator must add a category first."
+                    isReference && !referenceList.length
+                      ? `An administrator must add a ${field.label.toLowerCase()} first.`
                       : undefined
                   }
-                  disabled={isCategory && !categories.length}
+                  disabled={isReference && !referenceList.length}
                   fullWidth
                   size="small"
                 >
-                  {isCategory && (
+                  {isReference && (
                     <MenuItem value="" disabled>
-                      Select a category
+                      Select {field.label.toLowerCase()}
                     </MenuItem>
                   )}
                   {options.map((option) => (

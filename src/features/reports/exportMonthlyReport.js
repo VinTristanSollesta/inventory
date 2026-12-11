@@ -4,6 +4,7 @@ const columns = [
   { label: "Date", key: "date" },
   { label: "Product name", key: "product_name" },
   { label: "Category", key: "category_name" },
+  { label: "Unit", key: "unit_name" },
   { label: "Inventory status", key: "inventory_status" },
   { label: "Quantity", key: "quantity", numeric: true },
   { label: "Stock status", key: "stock_status" },

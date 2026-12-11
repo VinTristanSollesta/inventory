@@ -1,9 +1,11 @@
+import { useMemo, useState } from "react";
 import RecordListPage from "../../components/RecordListPage.jsx";
 
 const columns = [
   "date",
   "product_name",
   "category_name",
+  "unit_name",
   "inventory_status",
   "quantity",
   "stock_status",
@@ -20,12 +22,36 @@ export default function ProductsPage({
   onEdit,
   onDelete,
 }) {
+  const [sort, setSort] = useState({ key: "date", direction: "desc" });
+  const sortedRows = useMemo(
+    () =>
+      [...rows].sort((left, right) => {
+        const comparison =
+          sort.key === "quantity"
+            ? Number(left.quantity) - Number(right.quantity)
+            : String(left[sort.key] ?? "").localeCompare(
+                String(right[sort.key] ?? ""),
+                undefined,
+                { numeric: true, sensitivity: "base" },
+              );
+        return sort.direction === "asc" ? comparison : -comparison;
+      }),
+    [rows, sort],
+  );
+  const handleSort = (key) => {
+    setSort((current) => ({
+      key,
+      direction:
+        current.key === key && current.direction === "asc" ? "desc" : "asc",
+    }));
+  };
+
   return (
     <RecordListPage
       title="Products"
       description="Manage your office products."
       section="products"
-      rows={rows}
+      rows={sortedRows}
       columns={columns}
       query={query}
       onQueryChange={onQueryChange}
@@ -35,6 +61,9 @@ export default function ProductsPage({
       onAdd={onAdd}
       onEdit={onEdit}
       onDelete={onDelete}
+      sortable
+      sort={sort}
+      onSort={handleSort}
     />
   );
 }

@@ -13,9 +13,10 @@ Inventory management app built with React, Vite, Material UI, PHP, and MySQL/Mar
 
 1. Create a database and database user. In cPanel, use **MySQL Database Wizard**; cPanel prefixes the database and username, so use the full names it displays. Grant the user privileges on the database.
 2. Select that database in phpMyAdmin, then import [`api/schema.sql`](./api/schema.sql). The schema creates tables in the selected database and does not create or select a database itself.
-3. If upgrading an installation that already has a `products` table, select the same database and import [`api/migrate_categories.sql`](./api/migrate_categories.sql) once after importing the updated schema. It creates the category relationship and assigns existing products to **Uncategorized**. Do not run this migration on a fresh database.
-4. If that installation also has the old `equipments` and `materials` tables, import [`api/migrate_products.sql`](./api/migrate_products.sql) once after the category migration. It copies those records into `products` as Uncategorized and keeps the original tables as a backup.
-5. Configure the PHP API's database and Google client ID settings. For local XAMPP, you can set server environment variables in Apache:
+3. If upgrading an installation that already has a `products` table, import [`api/migrate_categories.sql`](./api/migrate_categories.sql) once after importing the updated schema. It assigns existing products to **Uncategorized**. Do not run this migration on a fresh database.
+4. For that existing installation, import [`api/migrate_units.sql`](./api/migrate_units.sql) once after the category migration. It assigns existing products the **pc** unit and recalculates stock status using the 0/less-than-5 rules. Do not run this migration on a fresh database.
+5. If that installation also has the old `equipments` and `materials` tables, import [`api/migrate_products.sql`](./api/migrate_products.sql) once after the category and unit migrations. It copies those records into `products` and keeps the original tables as a backup.
+6. Configure the PHP API's database and Google client ID settings. For local XAMPP, you can set server environment variables in Apache:
 
    ```apache
    SetEnv DB_HOST "127.0.0.1"
@@ -40,14 +41,14 @@ Inventory management app built with React, Vite, Material UI, PHP, and MySQL/Mar
 
    Replace the example cPanel-prefixed names with the exact database and user names from cPanel. The API reads this file server-side; direct web access is denied by `api/.htaccess`, and Git ignores it. Never add database credentials to `VITE_` variables or upload the frontend `.env` file. The reference variable names are also listed in [`.env.example`](./.env.example).
 
-6. Bootstrap the first administrator in phpMyAdmin's SQL tab. Replace the sample address with the administrator's real ADI Google account:
+7. Bootstrap the first administrator in phpMyAdmin's SQL tab. Replace the sample address with the administrator's real ADI Google account:
 
    ```sql
    INSERT INTO users (name, email, role)
    VALUES ('Inventory Administrator', 'admin@adi.edu.ph', 'admin');
    ```
 
-   Administrators can approve additional users from the Users page. Their email must already exist in `users` before they can sign in. After signing in, create categories from the Categories page before adding products.
+   Administrators can approve additional users from the Users page. Their email must already exist in `users` before they can sign in. After signing in, create categories from the Categories page before adding products. The **pc** unit is available by default; administrators can add other units in Units of measure.
 
 ## Google OAuth setup
 
@@ -87,18 +88,20 @@ Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The 
 
    Set `VITE_GOOGLE_CLIENT_ID` in the local build environment before building. If needed, set `VITE_API_BASE_URL` to the final API path (for example `/inventory/api/index.php` for the subfolder deployment).
 3. In cPanel File Manager, upload the **contents** of `dist` to the chosen document root. Upload the project's `api` directory beside `index.html`, then create `api/config.local.php` with the server credentials shown above. Do not upload `.env`, `node_modules`, or your local source tree.
-4. In phpMyAdmin, select the cPanel-prefixed database and import `api/schema.sql`. For an existing installation with a pre-category `products` table, run `api/migrate_categories.sql` once; if the old `equipments` and `materials` tables also exist, run `api/migrate_products.sql` afterward. Then add the first admin user. Ensure cPanel is using PHP 8.1+ and the `curl` and `pdo_mysql` extensions are enabled.
+4. In phpMyAdmin, select the cPanel-prefixed database and import `api/schema.sql`. For an existing installation, run `api/migrate_categories.sql` if its products table predates categories, then run `api/migrate_units.sql` once. If the old `equipments` and `materials` tables also exist, run `api/migrate_products.sql` afterward. Then add the first admin user. Ensure cPanel is using PHP 8.1+ and the `curl` and `pdo_mysql` extensions are enabled.
 5. Enable HTTPS for the domain. In Google Cloud Console, add the final site origin (for example `https://example.com`) to the OAuth client's **Authorized JavaScript origins**.
 
 The PHP API and frontend should share the same origin so the session cookie works. Keep the production `api/config.local.php` private; it is excluded from Git and blocked from direct HTTP access.
 
 ## Inventory and permissions
 
-- **Products:** date, product name, required category, inventory in/out status, quantity, stock status, product condition, and location.
+- **Products:** date, product name, required category, unit of measure, inventory in/out status, quantity, automatic stock status, product condition, and location.
 - **Categories:** administrators create and manage product categories. Categories assigned to products cannot be deleted until those products are reassigned.
+- **Units of measure:** administrators manage the unit options. Units assigned to products cannot be deleted until those products are reassigned.
+- **Stock warnings:** quantity 0 is out of stock; quantities 1–4 are low stock; 5 or more are in stock. The dashboard warns about low/out-of-stock products, and saving one shows a notification.
 - **Monthly reports:** viewers/property custodians and other signed-in users can filter product records by month and export CSV or Excel workbooks.
 - **Users:** pre-approved ADI email addresses and `admin`, `staff`, or `viewer` roles.
-- **Admin:** manage products, categories, and approved users.
+- **Admin:** manage products, categories, units, and approved users.
 - **Staff:** manage products.
 - **Viewer:** view inventory without editing.
 

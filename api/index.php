@@ -151,18 +151,20 @@ try {
         : null;
     $fieldsByCollection = [
         'products' => [
-            'date', 'product_name', 'category_id', 'inventory_status', 'quantity',
-            'stock_status', 'product_condition', 'location',
+            'date', 'product_name', 'category_id', 'unit_id', 'inventory_status',
+            'quantity', 'product_condition', 'location',
         ],
         'categories' => ['name'],
+        'units' => ['name'],
         'users' => ['name', 'email', 'role'],
     ];
     $requiredFields = [
         'products' => [
-            'date', 'product_name', 'category_id', 'inventory_status', 'quantity',
-            'stock_status', 'product_condition',
+            'date', 'product_name', 'category_id', 'unit_id', 'inventory_status',
+            'quantity', 'product_condition',
         ],
         'categories' => ['name'],
+        'units' => ['name'],
         'users' => ['name', 'email', 'role'],
     ];
     if (!isset($fieldsByCollection[$collection]) || ($resourceParts[1] ?? '') !== '' && $recordId === null) {
@@ -171,18 +173,20 @@ try {
     if ($collection === 'users' && $user['role'] !== 'admin') {
         respond(['error' => 'Only administrators can view or manage approved users.'], 403);
     }
-    if ($collection === 'categories' && $method !== 'GET' && $user['role'] !== 'admin') {
-        respond(['error' => 'Only administrators can manage product categories.'], 403);
+    if (in_array($collection, ['categories', 'units'], true) && $method !== 'GET' && $user['role'] !== 'admin') {
+        respond(['error' => 'Only administrators can manage product categories and units.'], 403);
     }
 
     $table = $collection;
     if ($method === 'GET' && $recordId === null) {
         $query = match ($collection) {
-            'products' => 'SELECT p.*, c.name AS category_name
+            'products' => 'SELECT p.*, c.name AS category_name, u.name AS unit_name
                 FROM products p
                 INNER JOIN categories c ON c.id = p.category_id
+                INNER JOIN units_of_measure u ON u.id = p.unit_id
                 ORDER BY p.id DESC',
             'categories' => 'SELECT * FROM categories ORDER BY name ASC',
+            'units' => 'SELECT * FROM units_of_measure ORDER BY name ASC',
             default => "SELECT * FROM {$table} ORDER BY id DESC",
         };
         $statement = database()->query($query);
@@ -195,14 +199,14 @@ try {
                 'role' => $row['role'],
                 'is_active' => (bool) $row['is_active'],
             ], $rows);
-        } elseif ($collection === 'categories') {
+        } elseif (in_array($collection, ['categories', 'units'], true)) {
             $rows = array_map(static fn (array $row): array => [
                 'id' => (int) $row['id'],
                 'name' => $row['name'],
             ], $rows);
         } else {
             $rows = array_map(static function (array $row): array {
-                foreach (['id', 'category_id', 'quantity'] as $key) {
+                foreach (['id', 'category_id', 'unit_id', 'quantity'] as $key) {
                     if (array_key_exists($key, $row) && $row[$key] !== null) {
                         $row[$key] = (int) $row[$key];
                     }
@@ -215,9 +219,10 @@ try {
 
     if ($method === 'GET' && $recordId !== null) {
         $query = $collection === 'products'
-            ? 'SELECT p.*, c.name AS category_name
+            ? 'SELECT p.*, c.name AS category_name, u.name AS unit_name
                 FROM products p
                 INNER JOIN categories c ON c.id = p.category_id
+                INNER JOIN units_of_measure u ON u.id = p.unit_id
                 WHERE p.id = :id'
             : "SELECT * FROM {$table} WHERE id = :id";
         $statement = database()->prepare($query);
@@ -226,7 +231,7 @@ try {
         if (!$row) {
             respond(['error' => 'Record not found.'], 404);
         }
-        foreach (['id', 'category_id', 'quantity'] as $key) {
+        foreach (['id', 'category_id', 'unit_id', 'quantity'] as $key) {
             if (array_key_exists($key, $row) && $row[$key] !== null) {
                 $row[$key] = (int) $row[$key];
             }
@@ -237,13 +242,18 @@ try {
     require_write_access($user);
     require_csrf();
     if ($method === 'DELETE' && $recordId !== null) {
-        if ($collection === 'categories') {
+        if (in_array($collection, ['categories', 'units'], true)) {
+            $foreignKey = $collection === 'categories' ? 'category_id' : 'unit_id';
             $usage = database()->prepare(
-                'SELECT COUNT(*) FROM products WHERE category_id = :category_id',
+                "SELECT COUNT(*) FROM products WHERE {$foreignKey} = :related_id",
             );
-            $usage->execute(['category_id' => $recordId]);
+            $usage->execute(['related_id' => $recordId]);
             if ((int) $usage->fetchColumn() > 0) {
-                respond(['error' => 'Move the products in this category before deleting it.'], 409);
+                respond([
+                    'error' => $collection === 'categories'
+                        ? 'Move the products in this category before deleting it.'
+                        : 'Change the units on products before deleting this unit.',
+                ], 409);
             }
         }
         if ($collection === 'users' && $recordId === (int) $user['id']) {
@@ -319,18 +329,22 @@ try {
                 }
             }
         }
-        if ($field === 'category_id') {
+        if (in_array($field, ['category_id', 'unit_id'], true)) {
             $value = filter_var($value, FILTER_VALIDATE_INT);
             if ($value === false || $value <= 0) {
-                respond(['error' => 'Select a valid product category.'], 422);
+                respond([
+                    'error' => $field === 'category_id'
+                        ? 'Select a valid product category.'
+                        : 'Select a valid unit of measure.',
+                ], 422);
             }
         }
         if (is_string($value) && $value === '') {
             $value = null;
         }
         if ($value === null && in_array($field, [
-            'date', 'product_name', 'category_id', 'inventory_status', 'quantity',
-            'stock_status', 'product_condition', 'name', 'email', 'role',
+            'date', 'product_name', 'category_id', 'unit_id', 'inventory_status',
+            'quantity', 'product_condition', 'name', 'email', 'role',
         ], true)) {
             respond(['error' => "{$field} is required."], 422);
         }
@@ -355,6 +369,14 @@ try {
         if (!$category->fetchColumn()) {
             respond(['error' => 'The selected product category does not exist.'], 422);
         }
+        $unit = database()->prepare('SELECT id FROM units_of_measure WHERE id = :id');
+        $unit->execute(['id' => $values['unit_id']]);
+        if (!$unit->fetchColumn()) {
+            respond(['error' => 'The selected unit of measure does not exist.'], 422);
+        }
+        $values['stock_status'] = $values['quantity'] === 0
+            ? 'out_of_stock'
+            : ($values['quantity'] < 5 ? 'low_stock' : 'in_stock');
     }
 
     if ($method === 'POST') {
@@ -368,6 +390,12 @@ try {
         );
         $statement = database()->prepare($sql);
         $statement->execute($values);
+        if ($collection === 'products') {
+            respond([
+                'id' => (int) database()->lastInsertId(),
+                'stock_status' => $values['stock_status'],
+            ], 201);
+        }
         respond(['id' => (int) database()->lastInsertId()], 201);
     }
 
@@ -412,6 +440,9 @@ try {
         if (!$exists->fetchColumn()) {
             respond(['error' => 'Record not found.'], 404);
         }
+    }
+    if ($collection === 'products') {
+        respond(['ok' => true, 'stock_status' => $values['stock_status']]);
     }
     respond(['ok' => true]);
 } catch (PDOException $error) {

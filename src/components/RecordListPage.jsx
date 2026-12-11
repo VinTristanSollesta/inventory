@@ -17,6 +17,9 @@ export default function RecordListPage({
   onAdd,
   onEdit,
   onDelete,
+  sortable,
+  sort,
+  onSort,
 }) {
   return (
     <>
@@ -58,6 +61,9 @@ export default function RecordListPage({
           canEdit={canEdit}
           onEdit={onEdit}
           onDelete={onDelete}
+          sortable={sortable}
+          sort={sort}
+          onSort={onSort}
         />
       </Paper>
     </>

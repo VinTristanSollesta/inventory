@@ -24,6 +24,7 @@ const columns = [
   "date",
   "product_name",
   "category_name",
+  "unit_name",
   "inventory_status",
   "quantity",
   "stock_status",

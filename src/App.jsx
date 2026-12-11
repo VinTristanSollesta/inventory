@@ -6,7 +6,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Box, CircularProgress, Snackbar } from "@mui/material";
+import { Alert, Box, CircularProgress, Snackbar } from "@mui/material";
 import InventoryDialog from "./components/InventoryDialog.jsx";
 import InventoryLayout from "./components/InventoryLayout.jsx";
 import LoginScreen from "./components/LoginScreen.jsx";
@@ -18,6 +18,7 @@ const ProductsPage = lazy(() => import("./features/products/ProductsPage.jsx"));
 const CategoriesPage = lazy(
   () => import("./features/categories/CategoriesPage.jsx"),
 );
+const UnitsPage = lazy(() => import("./features/units/UnitsPage.jsx"));
 const ReportsPage = lazy(() => import("./features/reports/ReportsPage.jsx"));
 const UsersPage = lazy(() => import("./features/users/UsersPage.jsx"));
 
@@ -33,12 +34,14 @@ function App() {
   const [records, setRecords] = useState({
     products: [],
     categories: [],
+    units: [],
     users: [],
   });
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState("");
+  const [toastSeverity, setToastSeverity] = useState("success");
 
   const loadSession = useCallback(async () => {
     try {
@@ -61,8 +64,8 @@ function App() {
     if (!user) return;
     const resources =
       user.role === "admin"
-        ? ["products", "categories", "users"]
-        : ["products", "categories"];
+        ? ["products", "categories", "units", "users"]
+        : ["products", "categories", "units"];
     try {
       const results = await Promise.all(
         resources.map((resource) => apiRequest(resource)),
@@ -113,7 +116,7 @@ function App() {
     } finally {
       setUser(null);
       setCsrfToken("");
-      setRecords({ products: [], categories: [], users: [] });
+      setRecords({ products: [], categories: [], units: [], users: [] });
       setSection("overview");
       setQuery("");
     }
@@ -128,13 +131,33 @@ function App() {
     setSaving(true);
     try {
       const method = values.id ? "PUT" : "POST";
-      await apiRequest(section, { method, body: values, csrfToken });
+      const saved = await apiRequest(section, {
+        method,
+        body: values,
+        csrfToken,
+      });
       await loadRecords();
+      if (section === "products" && saved.stock_status === "out_of_stock") {
+        setToastSeverity("error");
+        setToast(
+          `${values.product_name}: out of stock (quantity is 0).`,
+        );
+        return;
+      }
+      if (section === "products" && saved.stock_status === "low_stock") {
+        setToastSeverity("warning");
+        setToast(
+          `Low stock: ${values.product_name} has fewer than 5 remaining.`,
+        );
+        return;
+      }
       const labels = {
         products: "Product",
         categories: "Category",
+        units: "Unit of measure",
         users: "User",
       };
+      setToastSeverity("success");
       setToast(`${labels[section]} saved`);
     } finally {
       setSaving(false);
@@ -150,6 +173,7 @@ function App() {
         csrfToken,
       });
       await loadRecords();
+      setToastSeverity("success");
       setToast("Record deleted");
     } catch (error) {
       setApiError(error.message);
@@ -241,6 +265,15 @@ function App() {
               onEdit={setDialog}
               onDelete={deleteRecord}
             />
+          ) : section === "units" ? (
+            <UnitsPage
+              rows={visibleRecords}
+              query={query}
+              onQueryChange={setQuery}
+              onAdd={handleAdd}
+              onEdit={setDialog}
+              onDelete={deleteRecord}
+            />
           ) : section === "reports" ? (
             <ReportsPage products={records.products} />
           ) : (
@@ -262,6 +295,7 @@ function App() {
           section={section}
           initialValue={dialog}
           categories={records.categories}
+          units={records.units}
           onClose={() => setDialog(null)}
           onSave={saveRecord}
           busy={saving}
@@ -271,8 +305,15 @@ function App() {
         open={Boolean(toast)}
         autoHideDuration={3000}
         onClose={() => setToast("")}
-        message={toast}
-      />
+      >
+        <Alert
+          severity={toastSeverity}
+          variant="filled"
+          onClose={() => setToast("")}
+        >
+          {toast}
+        </Alert>
+      </Snackbar>
     </>
   );
 }

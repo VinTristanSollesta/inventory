@@ -30,7 +30,8 @@ export default function InventoryLayout({
   const [mobileNav, setMobileNav] = useState(false);
   const allowedSections = Object.keys(sections).filter(
     (key) =>
-      !["users", "categories"].includes(key) || user.role === "admin",
+      !["users", "categories", "units"].includes(key) ||
+      user.role === "admin",
   );
 
   const navigate = (nextSection) => {

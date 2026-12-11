@@ -1,4 +1,5 @@
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -13,14 +14,30 @@ import StatCard from "../../components/StatCard.jsx";
 import { formatStockStatus } from "../inventoryConfig.js";
 
 export default function OverviewPage({ user, products, onNavigate }) {
+  const outOfStock = products.filter((product) => product.quantity === 0);
   const lowStock = products.filter(
-    (product) =>
-      product.stock_status === "low_stock" ||
-      product.stock_status === "out_of_stock",
+    (product) => product.quantity > 0 && product.quantity < 5,
   );
+  const attentionProducts = [...outOfStock, ...lowStock];
 
   return (
     <>
+      {attentionProducts.length > 0 && (
+        <Alert
+          severity={outOfStock.length > 0 ? "error" : "warning"}
+          action={
+            <Button color="inherit" size="small" onClick={() => onNavigate("products")}>
+              View products
+            </Button>
+          }
+          sx={{ mb: 2.5 }}
+        >
+          {outOfStock.length > 0 &&
+            `${outOfStock.length} out of stock. `}
+          {lowStock.length > 0 &&
+            `${lowStock.length} low stock (1–4 remaining).`}
+        </Alert>
+      )}
       <Box className="page-heading">
         <Box>
           <Typography variant="h4" fontWeight={750} letterSpacing="-0.04em">
@@ -64,7 +81,7 @@ export default function OverviewPage({ user, products, onNavigate }) {
         />
         <StatCard
           title="Needs attention"
-          value={lowStock.length}
+          value={attentionProducts.length}
           detail="Low or out of stock"
           icon={Inventory2OutlinedIcon}
           tone="orange"
@@ -101,8 +118,8 @@ export default function OverviewPage({ user, products, onNavigate }) {
           <Typography variant="body2" color="text.secondary" mb={2.5}>
             Products that need attention
           </Typography>
-          {lowStock.length ? (
-            lowStock.slice(0, 5).map((item) => (
+          {attentionProducts.length ? (
+            attentionProducts.slice(0, 5).map((item) => (
               <Stack
                 key={item.id}
                 direction="row"
@@ -116,7 +133,8 @@ export default function OverviewPage({ user, products, onNavigate }) {
                     {item.product_name}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    {item.quantity} units · {formatStockStatus(item.stock_status)}
+                    {item.quantity} {item.unit_name} ·{" "}
+                    {formatStockStatus(item.stock_status)}
                   </Typography>
                 </Box>
                 <Chip

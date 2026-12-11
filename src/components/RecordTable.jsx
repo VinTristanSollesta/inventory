@@ -9,6 +9,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  TableSortLabel,
   Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlineOutlined";
@@ -26,6 +27,7 @@ const columnLabels = {
   location: "Location",
   quantity: "Quantity",
   role: "Role",
+  unit_name: "Unit",
 };
 
 export default function RecordTable({
@@ -35,6 +37,9 @@ export default function RecordTable({
   canEdit = false,
   onEdit,
   onDelete,
+  sortable = false,
+  sort,
+  onSort,
 }) {
   return (
     <TableContainer>
@@ -43,9 +48,21 @@ export default function RecordTable({
           <TableRow>
             {columns.map((column) => (
               <TableCell key={column}>
-                {column === "name" && section === "categories"
-                  ? "Category"
-                  : columnLabels[column] || column}
+                {sortable ? (
+                  <TableSortLabel
+                    active={sort?.key === column}
+                    direction={sort?.key === column ? sort.direction : "asc"}
+                    onClick={() => onSort(column)}
+                  >
+                    {column === "name" && section === "categories"
+                      ? "Category"
+                      : columnLabels[column] || column}
+                  </TableSortLabel>
+                ) : column === "name" && section === "categories" ? (
+                  "Category"
+                ) : (
+                  columnLabels[column] || column
+                )}
               </TableCell>
             ))}
             {canEdit && <TableCell align="right">Actions</TableCell>}
