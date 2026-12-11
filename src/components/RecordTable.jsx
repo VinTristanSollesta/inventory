@@ -46,25 +46,29 @@ export default function RecordTable({
       <Table size="small">
         <TableHead>
           <TableRow>
-            {columns.map((column) => (
-              <TableCell key={column}>
-                {sortable ? (
-                  <TableSortLabel
-                    active={sort?.key === column}
-                    direction={sort?.key === column ? sort.direction : "asc"}
-                    onClick={() => onSort(column)}
-                  >
-                    {column === "name" && section === "categories"
-                      ? "Category"
-                      : columnLabels[column] || column}
-                  </TableSortLabel>
-                ) : column === "name" && section === "categories" ? (
-                  "Category"
-                ) : (
-                  columnLabels[column] || column
-                )}
-              </TableCell>
-            ))}
+            {columns.map((column) => {
+              const label =
+                column === "name" && section === "categories"
+                  ? "Category"
+                  : column === "name" && section === "units"
+                    ? "Unit"
+                    : columnLabels[column] || column;
+              return (
+                <TableCell key={column}>
+                  {sortable ? (
+                    <TableSortLabel
+                      active={sort?.key === column}
+                      direction={sort?.key === column ? sort.direction : "asc"}
+                      onClick={() => onSort(column)}
+                    >
+                      {label}
+                    </TableSortLabel>
+                  ) : (
+                    label
+                  )}
+                </TableCell>
+              );
+            })}
             {canEdit && <TableCell align="right">Actions</TableCell>}
           </TableRow>
         </TableHead>

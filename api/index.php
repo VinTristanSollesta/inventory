@@ -177,7 +177,7 @@ try {
         respond(['error' => 'Only administrators can manage product categories and units.'], 403);
     }
 
-    $table = $collection;
+    $table = $collection === 'units' ? 'units_of_measure' : $collection;
     if ($method === 'GET' && $recordId === null) {
         $query = match ($collection) {
             'products' => 'SELECT p.*, c.name AS category_name, u.name AS unit_name
