@@ -71,18 +71,17 @@ Open the Vite URL shown in the terminal (normally `http://localhost:5173`). The 
 ## Deploy to cPanel
 
 1. Use cPanel's **MySQL Database Wizard** to create the database and a dedicated database user. Use the full cPanel-prefixed names in `api/config.local.php`; grant only this database's required privileges.
-2. Build the frontend locally for its final public URL. For an app installed at the domain root:
+2. Build the frontend locally for its final public URL. Production builds default to `/inventory/`, matching `https://adi.edu.ph/inventory/`:
 
    ```powershell
    npm ci
    npm run build
    ```
 
-   For an app installed in a subfolder such as `https://example.com/inventory/`, build with that base path:
+   If deploying at a different path, override the base path (use `/` for the domain root):
 
    ```powershell
-   npm ci
-   npm run build -- --base=/inventory/
+   npm run build -- --base=/your-subfolder/
    ```
 
    Set `VITE_GOOGLE_CLIENT_ID` in the local build environment before building. If needed, set `VITE_API_BASE_URL` to the final API path (for example `/inventory/api/index.php` for the subfolder deployment).
