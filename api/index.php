@@ -151,16 +151,18 @@ try {
         : null;
     $fieldsByCollection = [
         'products' => [
-            'date', 'product_name', 'inventory_status', 'quantity', 'stock_status',
-            'product_condition', 'location',
+            'date', 'product_name', 'category_id', 'inventory_status', 'quantity',
+            'stock_status', 'product_condition', 'location',
         ],
+        'categories' => ['name'],
         'users' => ['name', 'email', 'role'],
     ];
     $requiredFields = [
         'products' => [
-            'date', 'product_name', 'inventory_status', 'quantity', 'stock_status',
-            'product_condition',
+            'date', 'product_name', 'category_id', 'inventory_status', 'quantity',
+            'stock_status', 'product_condition',
         ],
+        'categories' => ['name'],
         'users' => ['name', 'email', 'role'],
     ];
     if (!isset($fieldsByCollection[$collection]) || ($resourceParts[1] ?? '') !== '' && $recordId === null) {
@@ -169,10 +171,21 @@ try {
     if ($collection === 'users' && $user['role'] !== 'admin') {
         respond(['error' => 'Only administrators can view or manage approved users.'], 403);
     }
+    if ($collection === 'categories' && $method !== 'GET' && $user['role'] !== 'admin') {
+        respond(['error' => 'Only administrators can manage product categories.'], 403);
+    }
 
     $table = $collection;
     if ($method === 'GET' && $recordId === null) {
-        $statement = database()->query("SELECT * FROM {$table} ORDER BY id DESC");
+        $query = match ($collection) {
+            'products' => 'SELECT p.*, c.name AS category_name
+                FROM products p
+                INNER JOIN categories c ON c.id = p.category_id
+                ORDER BY p.id DESC',
+            'categories' => 'SELECT * FROM categories ORDER BY name ASC',
+            default => "SELECT * FROM {$table} ORDER BY id DESC",
+        };
+        $statement = database()->query($query);
         $rows = $statement->fetchAll();
         if ($collection === 'users') {
             $rows = array_map(static fn (array $row): array => [
@@ -182,9 +195,14 @@ try {
                 'role' => $row['role'],
                 'is_active' => (bool) $row['is_active'],
             ], $rows);
+        } elseif ($collection === 'categories') {
+            $rows = array_map(static fn (array $row): array => [
+                'id' => (int) $row['id'],
+                'name' => $row['name'],
+            ], $rows);
         } else {
             $rows = array_map(static function (array $row): array {
-                foreach (['id', 'quantity'] as $key) {
+                foreach (['id', 'category_id', 'quantity'] as $key) {
                     if (array_key_exists($key, $row) && $row[$key] !== null) {
                         $row[$key] = (int) $row[$key];
                     }
@@ -196,11 +214,22 @@ try {
     }
 
     if ($method === 'GET' && $recordId !== null) {
-        $statement = database()->prepare("SELECT * FROM {$table} WHERE id = :id");
+        $query = $collection === 'products'
+            ? 'SELECT p.*, c.name AS category_name
+                FROM products p
+                INNER JOIN categories c ON c.id = p.category_id
+                WHERE p.id = :id'
+            : "SELECT * FROM {$table} WHERE id = :id";
+        $statement = database()->prepare($query);
         $statement->execute(['id' => $recordId]);
         $row = $statement->fetch();
         if (!$row) {
             respond(['error' => 'Record not found.'], 404);
+        }
+        foreach (['id', 'category_id', 'quantity'] as $key) {
+            if (array_key_exists($key, $row) && $row[$key] !== null) {
+                $row[$key] = (int) $row[$key];
+            }
         }
         respond(['data' => $row]);
     }
@@ -208,6 +237,15 @@ try {
     require_write_access($user);
     require_csrf();
     if ($method === 'DELETE' && $recordId !== null) {
+        if ($collection === 'categories') {
+            $usage = database()->prepare(
+                'SELECT COUNT(*) FROM products WHERE category_id = :category_id',
+            );
+            $usage->execute(['category_id' => $recordId]);
+            if ((int) $usage->fetchColumn() > 0) {
+                respond(['error' => 'Move the products in this category before deleting it.'], 409);
+            }
+        }
         if ($collection === 'users' && $recordId === (int) $user['id']) {
             respond(['error' => 'You cannot remove your own account.'], 409);
         }
@@ -281,12 +319,18 @@ try {
                 }
             }
         }
+        if ($field === 'category_id') {
+            $value = filter_var($value, FILTER_VALIDATE_INT);
+            if ($value === false || $value <= 0) {
+                respond(['error' => 'Select a valid product category.'], 422);
+            }
+        }
         if (is_string($value) && $value === '') {
             $value = null;
         }
         if ($value === null && in_array($field, [
-            'date', 'product_name', 'inventory_status', 'quantity', 'stock_status',
-            'product_condition', 'email', 'role',
+            'date', 'product_name', 'category_id', 'inventory_status', 'quantity',
+            'stock_status', 'product_condition', 'name', 'email', 'role',
         ], true)) {
             respond(['error' => "{$field} is required."], 422);
         }
@@ -303,6 +347,14 @@ try {
             respond(['error' => 'Role must be admin, staff, or viewer.'], 422);
         }
         $values[$field] = $value;
+    }
+
+    if ($collection === 'products') {
+        $category = database()->prepare('SELECT id FROM categories WHERE id = :id');
+        $category->execute(['id' => $values['category_id']]);
+        if (!$category->fetchColumn()) {
+            respond(['error' => 'The selected product category does not exist.'], 422);
+        }
     }
 
     if ($method === 'POST') {

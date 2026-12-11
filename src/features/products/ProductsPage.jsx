@@ -3,6 +3,7 @@ import RecordListPage from "../../components/RecordListPage.jsx";
 const columns = [
   "date",
   "product_name",
+  "category_name",
   "inventory_status",
   "quantity",
   "stock_status",

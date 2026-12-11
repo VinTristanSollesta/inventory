@@ -17,6 +17,7 @@ import { sections, formatStockStatus } from "../features/inventoryConfig.js";
 const columnLabels = {
   date: "Date",
   product_name: "Product name",
+  category_name: "Category",
   inventory_status: "Inventory status",
   stock_status: "Stock status",
   product_condition: "Product condition",
@@ -42,7 +43,9 @@ export default function RecordTable({
           <TableRow>
             {columns.map((column) => (
               <TableCell key={column}>
-                {columnLabels[column] || column}
+                {column === "name" && section === "categories"
+                  ? "Category"
+                  : columnLabels[column] || column}
               </TableCell>
             ))}
             {canEdit && <TableCell align="right">Actions</TableCell>}

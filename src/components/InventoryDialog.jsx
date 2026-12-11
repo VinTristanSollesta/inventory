@@ -20,8 +20,15 @@ export default function InventoryDialog({
   onClose,
   onSave,
   busy,
+  categories = [],
 }) {
   const fields = resourceFields[section] || [];
+  const recordType =
+    section === "products"
+      ? "product"
+      : section === "categories"
+        ? "category"
+        : "user";
   const [values, setValues] = useState(initialValue || {});
   const [error, setError] = useState("");
 
@@ -41,42 +48,65 @@ export default function InventoryDialog({
       <Box component="form" onSubmit={submit}>
         <DialogTitle fontWeight={700}>
           {initialValue?.id ? "Edit" : "Add"}{" "}
-          {section === "products" ? "product" : "user"}
+          {recordType}
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} mt={1}>
             {error && <Alert severity="error">{error}</Alert>}
-            {fields.map((field) => (
-              <TextField
-                key={field.name}
-                label={field.label}
-                required={field.required}
-                type={
-                  field.type === "number"
-                    ? "number"
-                    : field.type === "date"
-                      ? "date"
-                      : "text"
-                }
-                select={field.type === "select"}
-                value={values[field.name] ?? ""}
-                onChange={(event) =>
-                  setValues((current) => ({
-                    ...current,
-                    [field.name]: event.target.value,
+            {fields.map((field) => {
+              const isCategory = field.type === "category";
+              const options = isCategory
+                ? categories.map((category) => ({
+                    value: category.id,
+                    label: category.name,
                   }))
-                }
-                inputProps={field.type === "number" ? { min: 0 } : undefined}
-                fullWidth
-                size="small"
-              >
-                {field.options?.map((option) => (
-                  <MenuItem key={option} value={option}>
-                    {option}
-                  </MenuItem>
-                ))}
-              </TextField>
-            ))}
+                : (field.options || []).map((option) => ({
+                    value: option,
+                    label: option,
+                  }));
+              return (
+                <TextField
+                  key={field.name}
+                  label={field.label}
+                  required={field.required}
+                  type={
+                    field.type === "number"
+                      ? "number"
+                      : field.type === "date"
+                        ? "date"
+                        : "text"
+                  }
+                  select={field.type === "select" || isCategory}
+                  value={values[field.name] ?? ""}
+                  onChange={(event) =>
+                    setValues((current) => ({
+                      ...current,
+                      [field.name]: event.target.value,
+                    }))
+                  }
+                  inputProps={field.type === "number" ? { min: 0 } : undefined}
+                  helperText={
+                    isCategory && !categories.length
+                      ? "An administrator must add a category first."
+                      : undefined
+                  }
+                  disabled={isCategory && !categories.length}
+                  fullWidth
+                  size="small"
+                >
+                  {isCategory && (
+                    <MenuItem value="" disabled>
+                      Select a category
+                    </MenuItem>
+                  )}
+                  {options.map((option) => (
+                    <MenuItem key={option.value} value={option.value}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              );
+            })}
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>

@@ -15,6 +15,9 @@ import { createNewProduct } from "./features/inventoryConfig.js";
 
 const OverviewPage = lazy(() => import("./features/overview/OverviewPage.jsx"));
 const ProductsPage = lazy(() => import("./features/products/ProductsPage.jsx"));
+const CategoriesPage = lazy(
+  () => import("./features/categories/CategoriesPage.jsx"),
+);
 const ReportsPage = lazy(() => import("./features/reports/ReportsPage.jsx"));
 const UsersPage = lazy(() => import("./features/users/UsersPage.jsx"));
 
@@ -27,7 +30,11 @@ function App() {
   const [authError, setAuthError] = useState("");
   const [apiError, setApiError] = useState("");
   const [section, setSection] = useState("overview");
-  const [records, setRecords] = useState({ products: [], users: [] });
+  const [records, setRecords] = useState({
+    products: [],
+    categories: [],
+    users: [],
+  });
   const [query, setQuery] = useState("");
   const [dialog, setDialog] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -53,7 +60,9 @@ function App() {
   const loadRecords = useCallback(async () => {
     if (!user) return;
     const resources =
-      user.role === "admin" ? ["products", "users"] : ["products"];
+      user.role === "admin"
+        ? ["products", "categories", "users"]
+        : ["products", "categories"];
     try {
       const results = await Promise.all(
         resources.map((resource) => apiRequest(resource)),
@@ -104,7 +113,7 @@ function App() {
     } finally {
       setUser(null);
       setCsrfToken("");
-      setRecords({ products: [], users: [] });
+      setRecords({ products: [], categories: [], users: [] });
       setSection("overview");
       setQuery("");
     }
@@ -121,7 +130,12 @@ function App() {
       const method = values.id ? "PUT" : "POST";
       await apiRequest(section, { method, body: values, csrfToken });
       await loadRecords();
-      setToast(`${section === "products" ? "Product" : "User"} saved`);
+      const labels = {
+        products: "Product",
+        categories: "Category",
+        users: "User",
+      };
+      setToast(`${labels[section]} saved`);
     } finally {
       setSaving(false);
     }
@@ -218,6 +232,15 @@ function App() {
               onEdit={setDialog}
               onDelete={deleteRecord}
             />
+          ) : section === "categories" ? (
+            <CategoriesPage
+              rows={visibleRecords}
+              query={query}
+              onQueryChange={setQuery}
+              onAdd={handleAdd}
+              onEdit={setDialog}
+              onDelete={deleteRecord}
+            />
           ) : section === "reports" ? (
             <ReportsPage products={records.products} />
           ) : (
@@ -238,6 +261,7 @@ function App() {
           open={Boolean(dialog)}
           section={section}
           initialValue={dialog}
+          categories={records.categories}
           onClose={() => setDialog(null)}
           onSave={saveRecord}
           busy={saving}

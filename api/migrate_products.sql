@@ -1,9 +1,15 @@
 -- Run once after importing schema.sql to migrate existing inventory records.
 -- Select the application database before importing this file.
 -- Source tables are intentionally kept in place as a backup.
+-- On an existing products table, run migrate_categories.sql first.
+INSERT INTO categories (name)
+VALUES ('Uncategorized')
+ON DUPLICATE KEY UPDATE id = id;
+
 INSERT INTO products (
   `date`,
   product_name,
+  category_id,
   inventory_status,
   quantity,
   stock_status,
@@ -18,6 +24,7 @@ SELECT
     IF(brand IS NOT NULL AND brand <> '', CONCAT(' - ', brand), ''),
     IF(model IS NOT NULL AND model <> '', CONCAT(' ', model), '')
   ),
+  (SELECT id FROM categories WHERE name = 'Uncategorized' LIMIT 1),
   IF(status IN ('assigned', 'retired'), 'out', 'in'),
   1,
   CASE
@@ -36,6 +43,7 @@ FROM equipments;
 INSERT INTO products (
   `date`,
   product_name,
+  category_id,
   inventory_status,
   quantity,
   stock_status,
@@ -45,6 +53,7 @@ INSERT INTO products (
 SELECT
   DATE(created_at),
   CONCAT(name, ' [SKU: ', sku, ']'),
+  (SELECT id FROM categories WHERE name = 'Uncategorized' LIMIT 1),
   'in',
   quantity,
   CASE

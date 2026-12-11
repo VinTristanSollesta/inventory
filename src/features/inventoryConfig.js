@@ -1,11 +1,13 @@
 import AppsIcon from "@mui/icons-material/Apps";
 import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
+import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 
 export const sections = {
   overview: { label: "Overview", icon: AppsIcon },
   products: { label: "Products", icon: Inventory2OutlinedIcon },
+  categories: { label: "Categories", icon: CategoryOutlinedIcon },
   reports: { label: "Monthly Reports", icon: AssessmentOutlinedIcon },
   users: { label: "Users", icon: GroupOutlinedIcon },
 };
@@ -14,6 +16,7 @@ export const resourceFields = {
   products: [
     { name: "date", label: "Date", type: "date", required: true },
     { name: "product_name", label: "Product name", required: true },
+    { name: "category_id", label: "Category", type: "category", required: true },
     {
       name: "inventory_status",
       label: "Inventory status",
@@ -38,6 +41,7 @@ export const resourceFields = {
     },
     { name: "location", label: "Location" },
   ],
+  categories: [{ name: "name", label: "Category name", required: true }],
   users: [
     { name: "name", label: "Full name", required: true },
     { name: "email", label: "ADI email", required: true },
