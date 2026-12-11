@@ -19,7 +19,18 @@ export async function apiRequest(
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     },
   );
-  const result = await response.json().catch(() => ({}));
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("json")) {
+    throw new Error(
+      `Inventory API did not return JSON (HTTP ${response.status}). Verify that api/index.php is deployed and PHP is enabled.`,
+    );
+  }
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error("Inventory API returned invalid JSON.");
+  }
   if (!response.ok) {
     throw new Error(result.error || `Request failed (${response.status})`);
   }
