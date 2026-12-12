@@ -64,8 +64,11 @@ export default function OverviewPage({ user, products, onNavigate }) {
         />
         <StatCard
           title="Total quantity"
-          value={products.reduce((total, product) => total + product.quantity, 0)}
-          detail="Units across all products"
+          value={products.reduce(
+            (total, product) => total + product.total_quantity,
+            0,
+          )}
+          detail="Available and assigned units"
           icon={AppsIcon}
           tone="green"
         />

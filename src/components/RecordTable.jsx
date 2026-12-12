@@ -25,7 +25,9 @@ const columnLabels = {
   name: "Name",
   email: "Email",
   location: "Location",
-  quantity: "Quantity",
+  quantity: "Available",
+  assigned_quantity: "Assigned",
+  total_quantity: "Total",
   role: "Role",
   unit_name: "Unit",
 };

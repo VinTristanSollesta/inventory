@@ -15,6 +15,12 @@ import { createNewProduct } from "./features/inventoryConfig.js";
 
 const OverviewPage = lazy(() => import("./features/overview/OverviewPage.jsx"));
 const ProductsPage = lazy(() => import("./features/products/ProductsPage.jsx"));
+const AssignmentsPage = lazy(
+  () => import("./features/assignments/AssignmentsPage.jsx"),
+);
+const ActivityLogPage = lazy(
+  () => import("./features/logs/ActivityLogPage.jsx"),
+);
 const CategoriesPage = lazy(
   () => import("./features/categories/CategoriesPage.jsx"),
 );
@@ -33,6 +39,8 @@ function App() {
   const [section, setSection] = useState("overview");
   const [records, setRecords] = useState({
     products: [],
+    assignments: [],
+    logs: [],
     categories: [],
     units: [],
     users: [],
@@ -64,8 +72,8 @@ function App() {
     if (!user) return;
     const resources =
       user.role === "admin"
-        ? ["products", "categories", "units", "users"]
-        : ["products", "categories", "units"];
+        ? ["products", "assignments", "logs", "categories", "units", "users"]
+        : ["products", "assignments", "logs", "categories", "units"];
     try {
       const results = await Promise.all(
         resources.map((resource) => apiRequest(resource)),
@@ -116,7 +124,14 @@ function App() {
     } finally {
       setUser(null);
       setCsrfToken("");
-      setRecords({ products: [], categories: [], units: [], users: [] });
+      setRecords({
+        products: [],
+        assignments: [],
+        logs: [],
+        categories: [],
+        units: [],
+        users: [],
+      });
       setSection("overview");
       setQuery("");
     }
@@ -178,6 +193,28 @@ function App() {
     } catch (error) {
       setApiError(error.message);
     }
+  };
+
+  const createAssignment = async (values) => {
+    await apiRequest("assignments", {
+      method: "POST",
+      body: values,
+      csrfToken,
+    });
+    await loadRecords();
+    setToastSeverity("success");
+    setToast(`${values.quantity} assigned to ${values.location}`);
+  };
+
+  const returnAssignment = async (id, values) => {
+    await apiRequest(`assignments/${id}/return`, {
+      method: "POST",
+      body: values,
+      csrfToken,
+    });
+    await loadRecords();
+    setToastSeverity("success");
+    setToast(`${values.quantity} returned to available stock`);
   };
 
   const visibleRecords = useMemo(() => {
@@ -256,6 +293,16 @@ function App() {
               onEdit={setDialog}
               onDelete={deleteRecord}
             />
+          ) : section === "assignments" ? (
+            <AssignmentsPage
+              rows={records.assignments}
+              products={records.products}
+              canEdit={canEditProducts}
+              onCreate={createAssignment}
+              onReturn={returnAssignment}
+            />
+          ) : section === "logs" ? (
+            <ActivityLogPage rows={records.logs} />
           ) : section === "categories" ? (
             <CategoriesPage
               rows={visibleRecords}

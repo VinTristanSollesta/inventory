@@ -27,6 +27,8 @@ const columns = [
   "unit_name",
   "inventory_status",
   "quantity",
+  "assigned_quantity",
+  "total_quantity",
   "stock_status",
   "product_condition",
   "location",
@@ -42,7 +44,7 @@ export default function ReportsPage({ products }) {
     [month, products],
   );
   const totalQuantity = monthlyProducts.reduce(
-    (total, product) => total + product.quantity,
+    (total, product) => total + product.total_quantity,
     0,
   );
   const outboundCount = monthlyProducts.filter(
@@ -102,7 +104,7 @@ export default function ReportsPage({ products }) {
         <StatCard
           title="Total quantity"
           value={totalQuantity}
-          detail="Units recorded this month"
+          detail="Available and assigned units"
           icon={GridOnOutlinedIcon}
           tone="green"
         />

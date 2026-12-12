@@ -144,6 +144,233 @@ try {
     }
 
     $user = require_user();
+    if ($resource === 'assignments' && $method === 'GET') {
+        $rows = database()->query(
+            'SELECT a.id, a.product_id, p.product_name, a.location, a.quantity,
+                    a.notes, a.created_at, u.name AS assigned_by
+             FROM product_assignments a
+             INNER JOIN products p ON p.id = a.product_id
+             LEFT JOIN users u ON u.id = a.assigned_by
+             WHERE a.quantity > 0
+             ORDER BY a.created_at DESC, a.id DESC',
+        )->fetchAll();
+        $rows = array_map(static function (array $row): array {
+            foreach (['id', 'product_id', 'quantity'] as $key) {
+                $row[$key] = (int) $row[$key];
+            }
+            $row['assigned_by'] ??= 'Removed user';
+            return $row;
+        }, $rows);
+        respond(['data' => $rows]);
+    }
+
+    if ($resource === 'logs' && $method === 'GET') {
+        $rows = database()->query(
+            'SELECT id, product_id, product_name, action, quantity, location,
+                    notes, actor_name, created_at
+             FROM inventory_logs
+             ORDER BY created_at DESC, id DESC',
+        )->fetchAll();
+        $rows = array_map(static function (array $row): array {
+            $row['id'] = (int) $row['id'];
+            $row['product_id'] = $row['product_id'] === null ? null : (int) $row['product_id'];
+            $row['quantity'] = (int) $row['quantity'];
+            return $row;
+        }, $rows);
+        respond(['data' => $rows]);
+    }
+
+    $returnMatch = [];
+    $isAssignmentReturn = preg_match(
+        '/^assignments\/([1-9]\d*)\/return$/D',
+        $resource,
+        $returnMatch,
+    ) === 1;
+    if (
+        ($resource === 'assignments' && $method === 'POST')
+        || ($isAssignmentReturn && $method === 'POST')
+    ) {
+        require_write_access($user);
+        require_csrf();
+        $input = request_body();
+        $quantity = filter_var($input['quantity'] ?? null, FILTER_VALIDATE_INT);
+        if ($quantity === false || $quantity <= 0) {
+            respond(['error' => 'Quantity must be a positive whole number.'], 422);
+        }
+        $notes = $input['notes'] ?? null;
+        if ($notes !== null && !is_string($notes)) {
+            respond(['error' => 'Notes must be text.'], 422);
+        }
+        $notes = is_string($notes) ? trim($notes) : null;
+        if ($notes === '') {
+            $notes = null;
+        }
+        if ($notes !== null && preg_match('/^.{0,1000}$/us', $notes) !== 1) {
+            respond(['error' => 'Notes must be 1000 characters or fewer.'], 422);
+        }
+
+        $db = database();
+        $db->beginTransaction();
+        if ($resource === 'assignments') {
+            $productId = filter_var($input['product_id'] ?? null, FILTER_VALIDATE_INT);
+            $locationInput = $input['location'] ?? '';
+            if (!is_string($locationInput)) {
+                $db->rollBack();
+                respond(['error' => 'Location must be text.'], 422);
+            }
+            $location = trim($locationInput);
+            if ($productId === false || $productId <= 0) {
+                $db->rollBack();
+                respond(['error' => 'Select a valid product.'], 422);
+            }
+            if ($location === '' || preg_match('/^.{1,160}$/us', $location) !== 1) {
+                $db->rollBack();
+                respond(['error' => 'Location is required and must be 160 characters or fewer.'], 422);
+            }
+
+            $productQuery = $db->prepare(
+                'SELECT product_name, quantity FROM products WHERE id = :id FOR UPDATE',
+            );
+            $productQuery->execute(['id' => $productId]);
+            $product = $productQuery->fetch();
+            if (!$product) {
+                $db->rollBack();
+                respond(['error' => 'Product not found.'], 404);
+            }
+            $available = (int) $product['quantity'];
+            if ($quantity > $available) {
+                $db->rollBack();
+                respond([
+                    'error' => "Only {$available} units are available to assign.",
+                ], 409);
+            }
+
+            $assignment = $db->prepare(
+                'INSERT INTO product_assignments
+                    (product_id, location, quantity, notes, assigned_by)
+                 VALUES (:product_id, :location, :quantity, :notes, :assigned_by)',
+            );
+            $assignment->execute([
+                'product_id' => $productId,
+                'location' => $location,
+                'quantity' => $quantity,
+                'notes' => $notes,
+                'assigned_by' => $user['id'],
+            ]);
+            $assignmentId = (int) $db->lastInsertId();
+            $stockStatus = $available - $quantity === 0
+                ? 'out_of_stock'
+                : ($available - $quantity < 5 ? 'low_stock' : 'in_stock');
+            $updateProduct = $db->prepare(
+                'UPDATE products SET quantity = :quantity, stock_status = :stock_status WHERE id = :id',
+            );
+            $updateProduct->execute([
+                'quantity' => $available - $quantity,
+                'stock_status' => $stockStatus,
+                'id' => $productId,
+            ]);
+            $log = $db->prepare(
+                'INSERT INTO inventory_logs
+                    (product_id, product_name, action, quantity, location, notes, actor_id, actor_name)
+                 VALUES (:product_id, :product_name, "assigned", :quantity, :location, :notes, :actor_id, :actor_name)',
+            );
+            $log->execute([
+                'product_id' => $productId,
+                'product_name' => $product['product_name'],
+                'quantity' => $quantity,
+                'location' => $location,
+                'notes' => $notes,
+                'actor_id' => $user['id'],
+                'actor_name' => $user['name'],
+            ]);
+            $db->commit();
+            respond([
+                'ok' => true,
+                'id' => $assignmentId,
+                'available_quantity' => $available - $quantity,
+                'stock_status' => $stockStatus,
+            ], 201);
+        }
+
+        $assignmentId = (int) $returnMatch[1];
+        $assignmentQuery = $db->prepare(
+            'SELECT a.product_id, a.location, a.quantity, p.product_name
+             FROM product_assignments a
+             INNER JOIN products p ON p.id = a.product_id
+             WHERE a.id = :id
+             FOR UPDATE',
+        );
+        $assignmentQuery->execute(['id' => $assignmentId]);
+        $assignment = $assignmentQuery->fetch();
+        if (!$assignment) {
+            $db->rollBack();
+            respond(['error' => 'Active assignment not found.'], 404);
+        }
+        $assignedQuantity = (int) $assignment['quantity'];
+        if ($quantity > $assignedQuantity) {
+            $db->rollBack();
+            respond([
+                'error' => "Only {$assignedQuantity} units are currently assigned.",
+            ], 409);
+        }
+
+        $productQuery = $db->prepare(
+            'SELECT quantity FROM products WHERE id = :id FOR UPDATE',
+        );
+        $productQuery->execute(['id' => $assignment['product_id']]);
+        $product = $productQuery->fetch();
+        if (!$product) {
+            $db->rollBack();
+            respond(['error' => 'The assigned product no longer exists.'], 409);
+        }
+
+        $remainingAssigned = $assignedQuantity - $quantity;
+        if ($remainingAssigned === 0) {
+            $updateAssignment = $db->prepare('DELETE FROM product_assignments WHERE id = :id');
+            $updateAssignment->execute(['id' => $assignmentId]);
+        } else {
+            $updateAssignment = $db->prepare(
+                'UPDATE product_assignments SET quantity = :quantity WHERE id = :id',
+            );
+            $updateAssignment->execute([
+                'quantity' => $remainingAssigned,
+                'id' => $assignmentId,
+            ]);
+        }
+        $available = (int) $product['quantity'] + $quantity;
+        $stockStatus = $available === 0
+            ? 'out_of_stock'
+            : ($available < 5 ? 'low_stock' : 'in_stock');
+        $updateProduct = $db->prepare(
+            'UPDATE products SET quantity = :quantity, stock_status = :stock_status WHERE id = :id',
+        );
+        $updateProduct->execute([
+            'quantity' => $available,
+            'stock_status' => $stockStatus,
+            'id' => $assignment['product_id'],
+        ]);
+        $log = $db->prepare(
+            'INSERT INTO inventory_logs
+                (product_id, product_name, action, quantity, location, notes, actor_id, actor_name)
+             VALUES (:product_id, :product_name, "returned", :quantity, :location, :notes, :actor_id, :actor_name)',
+        );
+        $log->execute([
+            'product_id' => $assignment['product_id'],
+            'product_name' => $assignment['product_name'],
+            'quantity' => $quantity,
+            'location' => $assignment['location'],
+            'notes' => $notes,
+            'actor_id' => $user['id'],
+            'actor_name' => $user['name'],
+        ]);
+        $db->commit();
+        respond([
+            'ok' => true,
+            'available_quantity' => $available,
+            'stock_status' => $stockStatus,
+        ]);
+    }
+
     $resourceParts = explode('/', $resource, 2);
     $collection = $resourceParts[0];
     $recordId = isset($resourceParts[1]) && ctype_digit($resourceParts[1])
@@ -180,7 +407,11 @@ try {
     $table = $collection === 'units' ? 'units_of_measure' : $collection;
     if ($method === 'GET' && $recordId === null) {
         $query = match ($collection) {
-            'products' => 'SELECT p.*, c.name AS category_name, u.name AS unit_name
+            'products' => 'SELECT p.*, c.name AS category_name, u.name AS unit_name,
+                    COALESCE((SELECT SUM(a.quantity) FROM product_assignments a
+                        WHERE a.product_id = p.id), 0) AS assigned_quantity,
+                    p.quantity + COALESCE((SELECT SUM(a.quantity) FROM product_assignments a
+                        WHERE a.product_id = p.id), 0) AS total_quantity
                 FROM products p
                 INNER JOIN categories c ON c.id = p.category_id
                 INNER JOIN units_of_measure u ON u.id = p.unit_id
@@ -206,7 +437,7 @@ try {
             ], $rows);
         } else {
             $rows = array_map(static function (array $row): array {
-                foreach (['id', 'category_id', 'unit_id', 'quantity'] as $key) {
+                foreach (['id', 'category_id', 'unit_id', 'quantity', 'assigned_quantity', 'total_quantity'] as $key) {
                     if (array_key_exists($key, $row) && $row[$key] !== null) {
                         $row[$key] = (int) $row[$key];
                     }
@@ -219,7 +450,11 @@ try {
 
     if ($method === 'GET' && $recordId !== null) {
         $query = $collection === 'products'
-            ? 'SELECT p.*, c.name AS category_name, u.name AS unit_name
+            ? 'SELECT p.*, c.name AS category_name, u.name AS unit_name,
+                    COALESCE((SELECT SUM(a.quantity) FROM product_assignments a
+                        WHERE a.product_id = p.id), 0) AS assigned_quantity,
+                    p.quantity + COALESCE((SELECT SUM(a.quantity) FROM product_assignments a
+                        WHERE a.product_id = p.id), 0) AS total_quantity
                 FROM products p
                 INNER JOIN categories c ON c.id = p.category_id
                 INNER JOIN units_of_measure u ON u.id = p.unit_id
@@ -231,7 +466,7 @@ try {
         if (!$row) {
             respond(['error' => 'Record not found.'], 404);
         }
-        foreach (['id', 'category_id', 'unit_id', 'quantity'] as $key) {
+        foreach (['id', 'category_id', 'unit_id', 'quantity', 'assigned_quantity', 'total_quantity'] as $key) {
             if (array_key_exists($key, $row) && $row[$key] !== null) {
                 $row[$key] = (int) $row[$key];
             }
@@ -242,6 +477,18 @@ try {
     require_write_access($user);
     require_csrf();
     if ($method === 'DELETE' && $recordId !== null) {
+        if ($collection === 'products') {
+            $assignments = database()->prepare(
+                'SELECT COUNT(*) FROM product_assignments
+                 WHERE product_id = :product_id AND quantity > 0',
+            );
+            $assignments->execute(['product_id' => $recordId]);
+            if ((int) $assignments->fetchColumn() > 0) {
+                respond([
+                    'error' => 'Return all assigned units before deleting this product.',
+                ], 409);
+            }
+        }
         if (in_array($collection, ['categories', 'units'], true)) {
             $foreignKey = $collection === 'categories' ? 'category_id' : 'unit_id';
             $usage = database()->prepare(
@@ -446,12 +693,18 @@ try {
     }
     respond(['ok' => true]);
 } catch (PDOException $error) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
     error_log('Inventory API database error: ' . $error->getMessage());
     if (str_starts_with((string) $error->getCode(), '23')) {
         respond(['error' => 'A record with the same unique value already exists, or a related record is invalid.'], 409);
     }
     respond(['error' => 'The database request could not be completed. Check the server configuration and try again.'], 500);
 } catch (Throwable $error) {
+    if (isset($db) && $db instanceof PDO && $db->inTransaction()) {
+        $db->rollBack();
+    }
     error_log('Inventory API error: ' . $error->getMessage());
     respond(['error' => 'The server could not complete this request.'], 500);
 }

@@ -8,6 +8,8 @@ const columns = [
   "unit_name",
   "inventory_status",
   "quantity",
+  "assigned_quantity",
+  "total_quantity",
   "stock_status",
   "product_condition",
   "location",
@@ -27,7 +29,7 @@ export default function ProductsPage({
     () =>
       [...rows].sort((left, right) => {
         const comparison =
-          sort.key === "quantity"
+          ["quantity", "assigned_quantity", "total_quantity"].includes(sort.key)
             ? Number(left.quantity) - Number(right.quantity)
             : String(left[sort.key] ?? "").localeCompare(
                 String(right[sort.key] ?? ""),
@@ -49,7 +51,7 @@ export default function ProductsPage({
   return (
     <RecordListPage
       title="Products"
-      description="Manage your office products."
+      description="Track product details, available stock, and assigned quantities."
       section="products"
       rows={sortedRows}
       columns={columns}

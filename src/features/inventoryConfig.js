@@ -3,11 +3,15 @@ import AssessmentOutlinedIcon from "@mui/icons-material/AssessmentOutlined";
 import CategoryOutlinedIcon from "@mui/icons-material/CategoryOutlined";
 import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
+import HistoryOutlinedIcon from "@mui/icons-material/HistoryOutlined";
 import StraightenOutlinedIcon from "@mui/icons-material/StraightenOutlined";
 
 export const sections = {
   overview: { label: "Overview", icon: AppsIcon },
   products: { label: "Products", icon: Inventory2OutlinedIcon },
+  assignments: { label: "Assignments", icon: AssignmentOutlinedIcon },
+  logs: { label: "Activity log", icon: HistoryOutlinedIcon },
   categories: { label: "Categories", icon: CategoryOutlinedIcon },
   units: { label: "Units of measure", icon: StraightenOutlinedIcon },
   reports: { label: "Monthly Reports", icon: AssessmentOutlinedIcon },
@@ -27,7 +31,7 @@ export const resourceFields = {
       options: ["in", "out"],
       required: true,
     },
-    { name: "quantity", label: "Quantity", type: "number", required: true },
+    { name: "quantity", label: "Available quantity", type: "number", required: true },
     {
       name: "product_condition",
       label: "Product condition",
